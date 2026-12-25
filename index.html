@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Intimacy Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Intimacy Tracker</h1>
+    <div class="actions">
+      <span id="backupStatus" class="status">No export yet</span>
+      <button type="button" id="exportJsonBtn">Export JSON</button>
+      <label class="checkbox-inline"><input type="checkbox" id="includeNotesToggle" checked /> Include notes in CSV</label>
+      <button type="button" id="exportCsvBtn">Export CSV</button>
+      <label class="btn-like">Import JSON <input type="file" id="importJsonInput" accept="application/json" hidden /></label>
+      <label class="btn-like">Import CSV <input type="file" id="importCsvInput" accept=".csv,text/csv" hidden /></label>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Views">
+    <button type="button" class="tab-btn" data-tab="log" aria-selected="true">Log Entry</button>
+    <button type="button" class="tab-btn" data-tab="charts" aria-selected="false">Charts &amp; Calendar</button>
+  </nav>
+
+  <main class="layout">
+    <form id="entryForm" class="card" data-view="log">
+      <h2>Log Entry</h2>
+      <label>Date <input type="date" id="entryDate" required /></label>
+
+      <fieldset><legend>Session Type</legend><div id="sessionTypeChips" class="chips"></div></fieldset>
+      <fieldset><legend>Time of Day</legend><div id="timeBucketChips" class="chips"></div></fieldset>
+      <fieldset data-field="initiator"><legend>Initiator</legend><div id="initiatorChips" class="chips"></div></fieldset>
+      <fieldset data-field="protection"><legend>Protection</legend><div id="protectionChips" class="chips"></div></fieldset>
+      <fieldset><legend>Location</legend><div id="locationChips" class="chips"></div></fieldset>
+      <fieldset><legend>Positions</legend><div id="positionChips" class="chips"></div></fieldset>
+      <fieldset><legend>Foreplay</legend><div id="foreplayChips" class="chips"></div></fieldset>
+      <fieldset><legend>Props</legend><div id="propsChips" class="chips"></div></fieldset>
+      <fieldset><legend>Style</legend><div id="styleChips" class="chips"></div></fieldset>
+      <fieldset><legend>Energy / Vibe (up to 2)</legend><div id="energyChips" class="chips"></div></fieldset>
+
+      <div class="grid-2">
+        <div class="rating-field" data-field="orgasms_self">
+          <span class="rating-label">Orgasms (self)</span>
+          <div id="orgasmsSelfChips" class="chips"></div>
+        </div>
+        <div class="rating-field" data-field="orgasms_partner">
+          <span class="rating-label">Orgasms (partner)</span>
+          <div id="orgasmsPartnerChips" class="chips"></div>
+        </div>
+
+        <div class="rating-field" data-field="enjoyment_self">
+          <span class="rating-label">Enjoyment (self, 1–5)</span>
+          <div id="enjoymentSelfStars" class="star-rating" role="radiogroup" aria-label="Enjoyment (self)"></div>
+        </div>
+        <div class="rating-field" data-field="enjoyment_partner">
+          <span class="rating-label">Enjoyment (partner, 1–5)</span>
+          <div id="enjoymentPartnerStars" class="star-rating" role="radiogroup" aria-label="Enjoyment (partner)"></div>
+        </div>
+      </div>
+
+      <label>Notes <textarea id="notesInput" rows="3"></textarea></label>
+
+      <div class="row-checks">
+        <label><input type="checkbox" id="backfillToggle" /> Mark as backfill</label>
+        <label><input type="checkbox" id="keepContextToggle" /> Backfill mode (keep selections)</label>
+      </div>
+
+      <button type="submit" class="primary">Save Entry</button>
+    </form>
+
+    <section class="dashboard" data-view="charts" hidden>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Summary</h2>
+          <select id="summaryPeriod" class="period-select" aria-label="Summary cadence period">
+            <option value="1m">1 month</option>
+            <option value="3m">3 months</option>
+            <option value="1y">1 year</option>
+            <option value="3y">3 years</option>
+            <option value="all" selected>All time</option>
+            <option value="custom">Custom dates</option>
+          </select>
+        </div>
+        <div id="customRangeBar" class="custom-range-bar" hidden>
+          <label>From <input type="date" id="rangeStartDate" /></label>
+          <label>To <input type="date" id="rangeEndDate" /></label>
+          <button type="button" id="clearRangeBtn">Reset</button>
+        </div>
+        <div id="summaryStats" class="summary-grid"></div>
+        <p id="periodReviewNote" class="status"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Activity Calendar</h2>
+          <div class="actions">
+            <button type="button" id="calPrevBtn" aria-label="Previous month">&lt;</button>
+            <span id="calMonthLabel" class="status"></span>
+            <button type="button" id="calNextBtn" aria-label="Next month">&gt;</button>
+          </div>
+        </div>
+        <div id="calendarGrid" class="calendar-grid"></div>
+        <div id="calendarDayPanel" class="calendar-day-panel" hidden></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Day × Time Heatmap</h2>
+          <select id="heatmapPeriod" class="period-select" aria-label="Heatmap period"></select>
+        </div>
+        <div id="heatmapGrid" class="heatmap"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Variable Explorer</h2>
+          <div class="explorer-controls">
+            <select id="explorerPeriod" class="period-select" aria-label="Variable explorer period"></select>
+            <select id="groupBySelect" aria-label="Group by variable">
+              <option value="sessionType">Session Type</option>
+              <option value="timeBucket">Time Bucket</option>
+              <option value="initiator">Initiator</option>
+              <option value="protection">Protection</option>
+              <option value="location">Location</option>
+              <option value="style">Style</option>
+              <option value="energy">Energy (up to 2)</option>
+              <option value="positions">Positions</option>
+              <option value="enjoymentSelf">Enjoyment (self, 1–5★)</option>
+              <option value="enjoymentPartner">Enjoyment (partner, 1–5★)</option>
+              <option value="enjoymentBoth">Enjoyment (self vs partner, 1–5★)</option>
+            </select>
+            <select id="chartTypeSelect" aria-label="Chart type">
+              <option value="pie">Pie</option>
+              <option value="bar">Bar</option>
+            </select>
+          </div>
+        </div>
+        <canvas id="explorerCanvas"></canvas>
+        <p id="explorerCaption" class="status"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Day of Month (1–31)</h2>
+          <div class="explorer-controls">
+            <select id="dayOfMonthPeriod" class="period-select" aria-label="Day of month period"></select>
+            <select id="dayOfMonthMetric" aria-label="Day of month metric">
+              <option value="rate" selected>Normalized rate</option>
+              <option value="count">Raw count</option>
+            </select>
+          </div>
+        </div>
+        <canvas id="dayOfMonthCanvas"></canvas>
+        <p id="dayOfMonthCaption" class="status"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Month of Year Seasonality</h2>
+          <select id="monthOfYearPeriod" class="period-select" aria-label="Month of year period"></select>
+        </div>
+        <canvas id="monthOfYearCanvas"></canvas>
+        <p id="monthOfYearCaption" class="status"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Trends Over Time</h2>
+          <div class="explorer-controls">
+            <select id="trendGroupBySelect" aria-label="Trend variable">
+              <option value="positions">Positions</option>
+              <option value="sessionType">Session Type</option>
+              <option value="timeBucket">Time Bucket</option>
+              <option value="initiator">Initiator</option>
+              <option value="protection">Protection</option>
+              <option value="location">Location</option>
+              <option value="foreplay">Foreplay</option>
+              <option value="props">Props</option>
+              <option value="style">Style</option>
+              <option value="energy">Energy</option>
+            </select>
+            <select id="trendBucketSelect" aria-label="Time bucket">
+              <option value="month" selected>By month</option>
+              <option value="year">By year</option>
+            </select>
+            <select id="trendSeriesMode" aria-label="Trend series count">
+              <option value="top5" selected>Top 5</option>
+              <option value="all">All</option>
+            </select>
+            <button type="button" id="resetTrendLegendBtn">Show all</button>
+          </div>
+        </div>
+        <canvas id="trendCanvas"></canvas>
+        <p id="trendCaption" class="status"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>Recent Entries</h2>
+          <span id="entryCountStatus" class="status">0 entries</span>
+        </div>
+        <div id="entryList" class="entry-list" role="list"></div>
+        <div id="entryDetail" class="entry-detail" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
