@@ -29,7 +29,7 @@ export const CONFIG = {
     solo_partner: ["Lying", "Shower", "OM", "Edging", "Doggy"]
   },
 
-  foreplayOptions: ["Kissing", "Oral", "Vaginal", "Handjob", "Massage", "Edging", "Finger", "Masturbation", "Games"],
+  foreplayOptions: ["Kissing", "Oral", "Vaginal", "Handjob", "Grinding", "Massage", "Edging", "Finger", "Masturbation", "Games"],
   propsOptions: ["None", "Vibrator", "Lube", "Blindfold", " Restraints/ties", "Mirror", "Dildo"],
 
   energyOptions: [
