@@ -42,7 +42,8 @@ export const CONFIG = {
     "Tired",
     "Sleepy",
     "BDSM",
-    "Quick"
+    "Quick",
+    "Slow"
   ],
 
   chartPeriods: [

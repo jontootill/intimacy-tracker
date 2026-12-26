@@ -9,18 +9,6 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
 <body>
-  <header class="topbar">
-    <h1>Intimacy Tracker</h1>
-    <div class="actions">
-      <span id="backupStatus" class="status">No export yet</span>
-      <button type="button" id="exportJsonBtn">Export JSON</button>
-      <label class="checkbox-inline"><input type="checkbox" id="includeNotesToggle" checked /> Include notes in CSV</label>
-      <button type="button" id="exportCsvBtn">Export CSV</button>
-      <label class="btn-like">Import JSON <input type="file" id="importJsonInput" accept="application/json" hidden /></label>
-      <label class="btn-like">Import CSV <input type="file" id="importCsvInput" accept=".csv,text/csv" hidden /></label>
-    </div>
-  </header>
-
   <nav class="tabs" aria-label="Views">
     <button type="button" class="tab-btn" data-tab="log" aria-selected="true">Log Entry</button>
     <button type="button" class="tab-btn" data-tab="charts" aria-selected="false">Charts &amp; Calendar</button>
@@ -113,6 +101,10 @@
           <h2>Day × Time Heatmap</h2>
           <select id="heatmapPeriod" class="period-select" aria-label="Heatmap period"></select>
         </div>
+        <div id="heatmapCustomRange" class="custom-range-bar" hidden>
+          <label>From <input type="date" id="heatmapStartDate" /></label>
+          <label>To <input type="date" id="heatmapEndDate" /></label>
+        </div>
         <div id="heatmapGrid" class="heatmap"></div>
       </div>
 
@@ -130,6 +122,9 @@
               <option value="style">Style</option>
               <option value="energy">Energy (up to 2)</option>
               <option value="positions">Positions</option>
+              <option value="orgasmsSelf">Orgasms (self total)</option>
+              <option value="orgasmsPartner">Orgasms (partner total)</option>
+              <option value="orgasmsBoth">Orgasms (self vs partner total)</option>
               <option value="enjoymentSelf">Enjoyment (self, 1–5★)</option>
               <option value="enjoymentPartner">Enjoyment (partner, 1–5★)</option>
               <option value="enjoymentBoth">Enjoyment (self vs partner, 1–5★)</option>
@@ -139,6 +134,10 @@
               <option value="bar">Bar</option>
             </select>
           </div>
+        </div>
+        <div id="explorerCustomRange" class="custom-range-bar" hidden>
+          <label>From <input type="date" id="explorerStartDate" /></label>
+          <label>To <input type="date" id="explorerEndDate" /></label>
         </div>
         <canvas id="explorerCanvas"></canvas>
         <p id="explorerCaption" class="status"></p>
@@ -155,6 +154,10 @@
             </select>
           </div>
         </div>
+        <div id="domCustomRange" class="custom-range-bar" hidden>
+          <label>From <input type="date" id="domStartDate" /></label>
+          <label>To <input type="date" id="domEndDate" /></label>
+        </div>
         <canvas id="dayOfMonthCanvas"></canvas>
         <p id="dayOfMonthCaption" class="status"></p>
       </div>
@@ -163,6 +166,10 @@
         <div class="card-head">
           <h2>Month of Year Seasonality</h2>
           <select id="monthOfYearPeriod" class="period-select" aria-label="Month of year period"></select>
+        </div>
+        <div id="moyCustomRange" class="custom-range-bar" hidden>
+          <label>From <input type="date" id="moyStartDate" /></label>
+          <label>To <input type="date" id="moyEndDate" /></label>
         </div>
         <canvas id="monthOfYearCanvas"></canvas>
         <p id="monthOfYearCaption" class="status"></p>
@@ -181,6 +188,9 @@
               <option value="location">Location</option>
               <option value="foreplay">Foreplay</option>
               <option value="props">Props</option>
+              <option value="orgasmsBoth">Orgasms (self vs partner total)</option>
+              <option value="orgasmsSelf">Orgasms (self total)</option>
+              <option value="orgasmsPartner">Orgasms (partner total)</option>
               <option value="style">Style</option>
               <option value="energy">Energy</option>
             </select>
@@ -209,6 +219,18 @@
       </div>
     </section>
   </main>
+
+  <footer class="topbar bottombar">
+    <h1>Intimacy Tracker</h1>
+    <div class="actions">
+      <span id="backupStatus" class="status">No export yet</span>
+      <button type="button" id="exportJsonBtn">Export JSON</button>
+      <label class="checkbox-inline"><input type="checkbox" id="includeNotesToggle" checked /> Include notes in CSV</label>
+      <button type="button" id="exportCsvBtn">Export CSV</button>
+      <label class="btn-like">Import JSON <input type="file" id="importJsonInput" accept="application/json" hidden /></label>
+      <label class="btn-like">Import CSV <input type="file" id="importCsvInput" accept=".csv,text/csv" hidden /></label>
+    </div>
+  </footer>
 
   <script type="module" src="js/app.js"></script>
 </body>

@@ -4,6 +4,87 @@ let dayOfMonthChart = null;
 let monthOfYearChart = null;
 let enjoymentDistChart = null;
 
+const PALETTE = [
+  "#4c7ef3",
+  "#22a699",
+  "#e07a5f",
+  "#f2cc8f",
+  "#81b29a",
+  "#9b72cf",
+  "#5bc0eb",
+  "#e56b6f"
+];
+
+const TREND_PALETTE = [
+  "#4c7ef3",
+  "#38bdf8",
+  "#f59e0b",
+  "#34d399",
+  "#f472b6",
+  "#a78bfa",
+  "#fb7185",
+  "#2dd4bf"
+];
+
+function isMobileViewport() {
+  return typeof window !== "undefined" && window.innerWidth <= 700;
+}
+
+const barValueLabelsPlugin = {
+  id: "barValueLabels",
+  afterDatasetsDraw(chart) {
+    if (chart.config.type !== "bar") return;
+    const { ctx, chartArea } = chart;
+    if (!chartArea) return;
+
+    const mobile = isMobileViewport();
+    ctx.save();
+    ctx.font = `${mobile ? 600 : 500} ${mobile ? 12 : 11}px system-ui, -apple-system, sans-serif`;
+    ctx.fillStyle = "#e6e9ef";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+
+    chart.data.datasets.forEach((dataset, datasetIndex) => {
+      if (dataset.type === "line" || !chart.isDatasetVisible(datasetIndex)) return;
+      const meta = chart.getDatasetMeta(datasetIndex);
+      meta.data.forEach((bar, i) => {
+        const val = Number(dataset.data[i]);
+        if (!Number.isFinite(val) || val <= 0) return;
+
+        const text = Number.isInteger(val) ? String(val) : val.toFixed(2);
+        const y = Math.max(bar.y - 4, chartArea.top + 12);
+        ctx.fillText(text, bar.x, y);
+      });
+    });
+
+    ctx.restore();
+  }
+};
+
+function normalizeRange(rangeOrPeriod, fallbackPeriod = "all") {
+  if (typeof rangeOrPeriod === "string") {
+    return { period: rangeOrPeriod || fallbackPeriod, startDate: "", endDate: "" };
+  }
+  return {
+    period: rangeOrPeriod?.period || fallbackPeriod,
+    startDate: rangeOrPeriod?.startDate || "",
+    endDate: rangeOrPeriod?.endDate || ""
+  };
+}
+
+function shiftMonthsClamped(baseDate, deltaMonths) {
+  const year = baseDate.getFullYear();
+  const monthIndex = baseDate.getMonth() + deltaMonths;
+  const targetMonthStart = new Date(year, monthIndex, 1);
+  const lastDayOfMonth = new Date(
+    targetMonthStart.getFullYear(),
+    targetMonthStart.getMonth() + 1,
+    0
+  ).getDate();
+  const clampedDay = Math.min(baseDate.getDate(), lastDayOfMonth);
+  return new Date(targetMonthStart.getFullYear(), targetMonthStart.getMonth(), clampedDay);
+}
+
 function formatLocalIsoDate(date) {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -37,12 +118,12 @@ export function filterEntriesByPeriod(entries, period = "28d", now = new Date())
 
   const amount = Number(match[1]);
   const unit = match[2];
-  const cutoff = new Date(todayStart);
+  let cutoff = new Date(todayStart);
 
   if (unit === "d") {
     cutoff.setDate(cutoff.getDate() - amount);
   } else if (unit === "m") {
-    cutoff.setMonth(cutoff.getMonth() - amount);
+    cutoff = shiftMonthsClamped(todayStart, -amount);
   } else if (unit === "y") {
     cutoff.setFullYear(cutoff.getFullYear() - amount);
   }
@@ -53,19 +134,29 @@ export function filterEntriesByPeriod(entries, period = "28d", now = new Date())
   });
 }
 
-export function filterEntriesByRange(entries, { period = "all", startDate = "", endDate = "" } = {}, now = new Date()) {
+export function filterEntriesByRange(
+  entries,
+  rangeOrPeriod = { period: "all", startDate: "", endDate: "" },
+  now = new Date()
+) {
   const base = Array.isArray(entries) ? entries : [];
+  const range = normalizeRange(rangeOrPeriod, "all");
 
-  if (period === "custom") {
+  if (range.period === "custom") {
+    let start = range.startDate;
+    let end = range.endDate;
+    if (start && end && start > end) {
+      [start, end] = [end, start];
+    }
     return base.filter((e) => {
-      if (!e.date) return false;
-      if (startDate && e.date < startDate) return false;
-      if (endDate && e.date > endDate) return false;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(e?.date || ""))) return false;
+      if (start && e.date < start) return false;
+      if (end && e.date > end) return false;
       return true;
     });
   }
 
-  return filterEntriesByPeriod(base, period, now);
+  return filterEntriesByPeriod(base, range.period, now);
 }
 
 function numericStats(items, field, min, max) {
@@ -78,9 +169,13 @@ function numericStats(items, field, min, max) {
       nums.push(n);
     }
   }
-  if (!nums.length) return { mean: null, count: 0 };
-  const mean = nums.reduce((a, b) => a + b, 0) / nums.length;
-  return { mean, count: nums.length };
+  if (!nums.length) return { mean: null, total: 0, count: 0 };
+  const total = nums.reduce((a, b) => a + b, 0);
+  return { mean: total / nums.length, total, count: nums.length };
+}
+
+function sumNumericField(items, field, min = 0, max = 20) {
+  return numericStats(items, field, min, max);
 }
 
 function ratingDistribution(items, field) {
@@ -99,7 +194,7 @@ function ratingDistribution(items, field) {
 function topValueForField(items, field) {
   const counts = new Map();
   for (const e of items || []) {
-    const raw = e[field];
+    const raw = e?.[field];
     const vals = Array.isArray(raw) ? raw : (raw ? [raw] : []);
     for (const v of vals) {
       if (!v) continue;
@@ -110,7 +205,8 @@ function topValueForField(items, field) {
   return sorted[0] ? `${sorted[0][0]} (${sorted[0][1]})` : "—";
 }
 
-function resolveWindowBounds(scopedEntries, range, now = new Date()) {
+function resolveWindowBounds(scopedEntries, rangeOrPeriod, now = new Date()) {
+  const range = normalizeRange(rangeOrPeriod, "all");
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const validDates = (scopedEntries || [])
     .map((e) => parseEntryDate(e.date))
@@ -120,20 +216,25 @@ function resolveWindowBounds(scopedEntries, range, now = new Date()) {
   let start = null;
   let end = today;
 
-  if (range?.period === "custom") {
+  if (range.period === "custom") {
     if (range.startDate) start = parseEntryDate(range.startDate);
     if (range.endDate) end = parseEntryDate(range.endDate);
-  } else if (range?.period && range.period !== "all") {
+  } else if (range.period && range.period !== "all") {
     if (range.period === "year" || range.period === "calendar_year") {
       start = new Date(now.getFullYear(), 0, 1);
     } else {
       const m = String(range.period).match(/^(\d+)(d|m|y)$/);
       if (m) {
-        start = new Date(today);
         const amount = Number(m[1]);
-        if (m[2] === "d") start.setDate(start.getDate() - amount);
-        if (m[2] === "m") start.setMonth(start.getMonth() - amount);
-        if (m[2] === "y") start.setFullYear(start.getFullYear() - amount);
+        if (m[2] === "d") {
+          start = new Date(today);
+          start.setDate(start.getDate() - amount);
+        } else if (m[2] === "m") {
+          start = shiftMonthsClamped(today, -amount);
+        } else if (m[2] === "y") {
+          start = new Date(today);
+          start.setFullYear(start.getFullYear() - amount);
+        }
       }
     }
   }
@@ -150,6 +251,51 @@ function resolveWindowBounds(scopedEntries, range, now = new Date()) {
   return { start, end };
 }
 
+function buildChartOptions(type, { maxTicksLimit = 12, extraPlugins = {}, extraScales = {} } = {}) {
+  const mobile = isMobileViewport();
+  const isPie = type === "pie";
+
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        position: isPie && mobile ? "bottom" : "top",
+        labels: {
+          color: "#e6e9ef",
+          font: { size: mobile ? 13 : 12 },
+          boxWidth: mobile ? 14 : 18
+        }
+      },
+      ...extraPlugins
+    },
+    ...(isPie
+      ? {}
+      : {
+          scales: {
+            x: {
+              ticks: {
+                color: "#9aa3b2",
+                maxTicksLimit,
+                font: { size: mobile ? 12 : 11 }
+              },
+              grid: { color: "#2e3340" },
+              ...(extraScales.x || {})
+            },
+            y: {
+              beginAtZero: true,
+              ticks: {
+                color: "#9aa3b2",
+                font: { size: mobile ? 12 : 11 }
+              },
+              grid: { color: "#2e3340" },
+              ...(extraScales.y || {})
+            }
+          }
+        })
+  };
+}
+
 export function renderSummaryStats(
   container,
   entries,
@@ -159,10 +305,7 @@ export function renderSummaryStats(
 ) {
   if (!container) return;
 
-  const range = typeof rangeOrPeriod === "string"
-    ? { period: rangeOrPeriod, startDate: "", endDate: "" }
-    : rangeOrPeriod;
-
+  const range = normalizeRange(rangeOrPeriod, "all");
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const allDates = Array.from(
     new Set(
@@ -200,7 +343,9 @@ export function renderSummaryStats(
   if (scopedDates.length >= 2) {
     const gaps = [];
     for (let i = 1; i < scopedDates.length; i++) {
-      const gap = Math.round((parseEntryDate(scopedDates[i]) - parseEntryDate(scopedDates[i - 1])) / (1000 * 60 * 60 * 24));
+      const gap = Math.round(
+        (parseEntryDate(scopedDates[i]) - parseEntryDate(scopedDates[i - 1])) / (1000 * 60 * 60 * 24)
+      );
       if (gap > 0) gaps.push(gap);
     }
 
@@ -247,12 +392,12 @@ export function renderSummaryStats(
     <div class="summary-stat">
       <span class="summary-label">Mean orgasms (self)</span>
       <span class="summary-value">${fmtOrg(selfOrg)}</span>
-      <span class="summary-sub">n = ${selfOrg.count}</span>
+      <span class="summary-sub">total ${selfOrg.total} · n = ${selfOrg.count}</span>
     </div>
     <div class="summary-stat">
       <span class="summary-label">Mean orgasms (partner)</span>
       <span class="summary-value">${fmtOrg(partnerOrg)}</span>
-      <span class="summary-sub">n = ${partnerOrg.count}</span>
+      <span class="summary-sub">total ${partnerOrg.total} · n = ${partnerOrg.count}</span>
     </div>
   `;
 
@@ -268,13 +413,15 @@ export function renderSummaryStats(
 export function renderDayOfMonthChart(
   canvas,
   entries,
-  range = { period: "all" },
+  rangeOrPeriod = { period: "all" },
   metric = "rate",
   captionEl = null,
   now = new Date()
 ) {
   if (!window.Chart || !canvas) return;
+  canvas.dataset.chartKind = "bar";
 
+  const range = normalizeRange(rangeOrPeriod, "all");
   const scoped = filterEntriesByRange(entries, range, now);
   const { start, end } = resolveWindowBounds(scoped, range, now);
 
@@ -300,6 +447,7 @@ export function renderDayOfMonthChart(
   dayOfMonthChart?.destroy();
   dayOfMonthChart = new Chart(canvas, {
     type: "bar",
+    plugins: [barValueLabelsPlugin],
     data: {
       labels,
       datasets: [
@@ -321,10 +469,9 @@ export function renderDayOfMonthChart(
         }
       ]
     },
-    options: {
-      responsive: true,
-      plugins: {
-        legend: { labels: { color: "#e6e9ef" } },
+    options: buildChartOptions("bar", {
+      maxTicksLimit: isMobileViewport() ? 10 : 31,
+      extraPlugins: {
         tooltip: {
           callbacks: {
             afterBody(items) {
@@ -333,30 +480,29 @@ export function renderDayOfMonthChart(
             }
           }
         }
-      },
-      scales: {
-        x: { ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } },
-        y: { beginAtZero: true, ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } }
       }
-    }
+    })
   });
 
   if (captionEl) {
-    captionEl.textContent = metric === "count"
-      ? "Raw counts per day of month (days 29–31 occur less often in the calendar)."
-      : "Normalized by how many times each day-of-month appears in the active window.";
+    captionEl.textContent =
+      metric === "count"
+        ? "Raw counts per day of month (days 29–31 occur less often in the calendar)."
+        : "Normalized by how many times each day-of-month appears in the active window.";
   }
 }
 
 export function renderMonthOfYearChart(
   canvas,
   entries,
-  range = { period: "all" },
+  rangeOrPeriod = { period: "all" },
   captionEl = null,
   now = new Date()
 ) {
   if (!window.Chart || !canvas) return;
+  canvas.dataset.chartKind = "bar";
 
+  const range = normalizeRange(rangeOrPeriod, "all");
   const scoped = filterEntriesByRange(entries, range, now);
   const { start, end } = resolveWindowBounds(scoped, range, now);
 
@@ -381,6 +527,7 @@ export function renderMonthOfYearChart(
   monthOfYearChart?.destroy();
   monthOfYearChart = new Chart(canvas, {
     type: "bar",
+    plugins: [barValueLabelsPlugin],
     data: {
       labels: monthNames,
       datasets: [
@@ -402,10 +549,9 @@ export function renderMonthOfYearChart(
         }
       ]
     },
-    options: {
-      responsive: true,
-      plugins: {
-        legend: { labels: { color: "#e6e9ef" } },
+    options: buildChartOptions("bar", {
+      maxTicksLimit: 12,
+      extraPlugins: {
         tooltip: {
           callbacks: {
             afterBody(items) {
@@ -414,23 +560,20 @@ export function renderMonthOfYearChart(
             }
           }
         }
-      },
-      scales: {
-        x: { ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } },
-        y: { beginAtZero: true, ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } }
       }
-    }
+    })
   });
 
   if (captionEl) {
-    captionEl.textContent = "Normalized by total calendar days in each month across the selected window (removes Feb/30-day bias).";
+    captionEl.textContent =
+      "Normalized by total calendar days in each month across the selected window (removes Feb/30-day bias).";
   }
 }
 
-export function renderHeatmap(container, entries, period = "28d") {
+export function renderHeatmap(container, entries, rangeOrPeriod = "28d", now = new Date()) {
   if (!container) return;
 
-  const scoped = filterEntriesByPeriod(entries, period);
+  const scoped = filterEntriesByRange(entries, rangeOrPeriod, now);
   const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const slots = ["Early Morning", "Morning", "Afternoon", "Evening", "Late Night"];
   const counts = Array.from({ length: slots.length }, () => Array(days.length).fill(0));
@@ -474,42 +617,111 @@ export function renderVariableChart(
   entries,
   groupBy = "sessionType",
   chartType = "pie",
-  period = "28d",
-  captionEl = null
+  rangeOrPeriod = "28d",
+  captionEl = null,
+  now = new Date()
 ) {
   if (!window.Chart || !canvas) return;
 
-  const scoped = filterEntriesByPeriod(entries, period);
-  const palette = [
-    "#4c7ef3",
-    "#22a699",
-    "#e07a5f",
-    "#f2cc8f",
-    "#81b29a",
-    "#9b72cf",
-    "#5bc0eb",
-    "#e56b6f"
-  ];
-
+  const scoped = filterEntriesByRange(entries, rangeOrPeriod, now);
   explorerChart?.destroy();
 
-  // Grouped 1–5★ comparison for both Self and Partner
+  if (groupBy === "orgasmsBoth") {
+    const type = chartType === "pie" ? "pie" : "bar";
+    canvas.dataset.chartKind = type;
+    const selfStats = sumNumericField(scoped, "orgasmsSelf", 0, 20);
+    const partnerStats = sumNumericField(scoped, "orgasmsPartner", 0, 20);
+
+    if (captionEl) {
+      captionEl.textContent = `Total orgasms in window — Self: ${selfStats.total} (n=${selfStats.count}), Partner: ${partnerStats.total} (n=${partnerStats.count}).`;
+    }
+
+    explorerChart = new Chart(canvas, {
+      type,
+      plugins: [barValueLabelsPlugin],
+      data: {
+        labels: ["Self", "Partner"],
+        datasets: [
+          {
+            label: "Total orgasms",
+            data: [selfStats.total, partnerStats.total],
+            backgroundColor: ["rgba(76, 126, 243, 0.78)", "rgba(52, 211, 153, 0.75)"],
+            borderColor: "#1a1d24",
+            borderWidth: 1
+          }
+        ]
+      },
+      options: buildChartOptions(type, {
+        extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+      })
+    });
+    return;
+  }
+
+  if (groupBy === "orgasmsSelf" || groupBy === "orgasmsPartner") {
+    const type = chartType === "pie" ? "pie" : "bar";
+    canvas.dataset.chartKind = type;
+    const who = groupBy === "orgasmsSelf" ? "Self" : "Partner";
+    const tally = new Map();
+
+    for (const e of scoped) {
+      const raw = e?.[groupBy];
+      if (raw === "" || raw === null || raw === undefined) continue;
+      const n = Number(raw);
+      if (!Number.isFinite(n)) continue;
+      const key = String(n);
+      tally.set(key, (tally.get(key) || 0) + 1);
+    }
+
+    const keys = [...tally.keys()].sort((a, b) => Number(a) - Number(b));
+    const labels = keys.map((k) => `${k} per session`);
+    const data = keys.map((k) => tally.get(k));
+    const totalOrgasms = sumNumericField(scoped, groupBy, 0, 20).total;
+
+    if (captionEl) {
+      captionEl.textContent = `${who} session counts by orgasm count (total orgasms: ${totalOrgasms}).`;
+    }
+
+    explorerChart = new Chart(canvas, {
+      type,
+      plugins: [barValueLabelsPlugin],
+      data: {
+        labels,
+        datasets: [
+          {
+            label: `${who} sessions`,
+            data,
+            backgroundColor:
+              type === "pie"
+                ? labels.map((_, i) => PALETTE[i % PALETTE.length])
+                : "rgba(76, 126, 243, 0.78)",
+            borderColor: "#1a1d24",
+            borderWidth: 1
+          }
+        ]
+      },
+      options: buildChartOptions(type, {
+        extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+      })
+    });
+    return;
+  }
+
   if (groupBy === "enjoymentBoth") {
+    canvas.dataset.chartKind = "bar";
     const selfDist = ratingDistribution(scoped, "enjoymentSelf");
     const partnerDist = ratingDistribution(scoped, "enjoymentPartner");
     const labels = ["1★", "2★", "3★", "4★", "5★"];
     const selfData = [1, 2, 3, 4, 5].map((k) => selfDist[k]);
     const partnerData = [1, 2, 3, 4, 5].map((k) => partnerDist[k]);
 
-    const selfTotal = selfData.reduce((a, b) => a + b, 0);
-    const partnerTotal = partnerData.reduce((a, b) => a + b, 0);
-
     if (captionEl) {
-      captionEl.textContent = `1–5★ counts in selected period — Self: ${selfTotal} rated, Partner: ${partnerTotal} rated.`;
+      captionEl.textContent = `1–5★ counts in selected window — Self: ${selfData.reduce((a, b) => a + b, 0)} rated, Partner: ${partnerData.reduce((a, b) => a + b, 0)} rated.`;
     }
 
     explorerChart = new Chart(canvas, {
       type: "bar",
+      plugins: [barValueLabelsPlugin],
       data: {
         labels,
         datasets: [
@@ -529,24 +741,16 @@ export function renderVariableChart(
           }
         ]
       },
-      options: {
-        responsive: true,
-        plugins: { legend: { labels: { color: "#e6e9ef" } } },
-        scales: {
-          x: { ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } },
-          y: {
-            beginAtZero: true,
-            ticks: { precision: 0, color: "#9aa3b2" },
-            grid: { color: "#2e3340" }
-          }
-        }
-      }
+      options: buildChartOptions("bar", {
+        extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+      })
     });
     return;
   }
 
-  // Single-person 1–5★ distribution (pie or bar)
   if (groupBy === "enjoymentSelf" || groupBy === "enjoymentPartner") {
+    const type = chartType === "pie" ? "pie" : "bar";
+    canvas.dataset.chartKind = type;
     const dist = ratingDistribution(scoped, groupBy);
     const labels = ["1★", "2★", "3★", "4★", "5★"];
     const data = [1, 2, 3, 4, 5].map((k) => dist[k]);
@@ -554,11 +758,12 @@ export function renderVariableChart(
     const who = groupBy === "enjoymentSelf" ? "Self" : "Partner";
 
     if (captionEl) {
-      captionEl.textContent = `${who} enjoyment counts in selected period (${total} rated entries; blanks excluded).`;
+      captionEl.textContent = `${who} enjoyment counts in selected window (${total} rated entries; blanks excluded).`;
     }
 
     explorerChart = new Chart(canvas, {
-      type: chartType === "pie" ? "pie" : "bar",
+      type,
+      plugins: [barValueLabelsPlugin],
       data: {
         labels,
         datasets: [
@@ -566,39 +771,28 @@ export function renderVariableChart(
             label: `${who} enjoyment`,
             data,
             backgroundColor:
-              chartType === "pie"
-                ? labels.map((_, i) => palette[i % palette.length])
+              type === "pie"
+                ? labels.map((_, i) => PALETTE[i % PALETTE.length])
                 : "rgba(76, 126, 243, 0.78)",
-            borderColor: chartType === "pie" ? "#1a1d24" : "#5c8af5",
+            borderColor: type === "pie" ? "#1a1d24" : "#5c8af5",
             borderWidth: 1
           }
         ]
       },
-      options: {
-        responsive: true,
-        plugins: { legend: { labels: { color: "#e6e9ef" } } },
-        scales:
-          chartType === "pie"
-            ? {}
-            : {
-                x: { ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } },
-                y: {
-                  beginAtZero: true,
-                  ticks: { precision: 0, color: "#9aa3b2" },
-                  grid: { color: "#2e3340" }
-                }
-              }
-      }
+      options: buildChartOptions(type, {
+        extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+      })
     });
     return;
   }
 
-  // Standard categorical / multi-select breakdown
+  const type = chartType === "pie" ? "pie" : "bar";
+  canvas.dataset.chartKind = type;
   const tally = new Map();
   const isMultiField = ["energy", "positions", "foreplay", "props", "style", "location"].includes(groupBy);
 
   for (const e of scoped) {
-    const raw = e[groupBy];
+    const raw = e?.[groupBy];
     const vals = Array.isArray(raw) ? raw : [raw || "Unspecified"];
     for (const v of vals) {
       if (!v) continue;
@@ -608,43 +802,32 @@ export function renderVariableChart(
 
   if (captionEl) {
     captionEl.textContent =
-      isMultiField && chartType === "pie"
+      isMultiField && type === "pie"
         ? "Note: Multi-select tags can exceed 100% of sessions (counts tag occurrences)."
-        : `${scoped.length} session(s) in selected period.`;
+        : `${scoped.length} session(s) in selected window.`;
   }
 
   const labels = Array.from(tally.keys());
   const data = labels.map((k) => tally.get(k));
 
   explorerChart = new Chart(canvas, {
-    type: chartType === "pie" ? "pie" : "bar",
+    type,
+    plugins: [barValueLabelsPlugin],
     data: {
       labels,
       datasets: [
         {
           label: groupBy,
           data,
-          backgroundColor: labels.map((_, i) => palette[i % palette.length]),
+          backgroundColor: labels.map((_, i) => PALETTE[i % PALETTE.length]),
           borderColor: "#1a1d24",
           borderWidth: 1
         }
       ]
     },
-    options: {
-      responsive: true,
-      plugins: { legend: { labels: { color: "#e6e9ef" } } },
-      scales:
-        chartType === "pie"
-          ? {}
-          : {
-              x: { ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } },
-              y: {
-                beginAtZero: true,
-                ticks: { stepSize: 1, color: "#9aa3b2" },
-                grid: { color: "#2e3340" }
-              }
-            }
-    }
+    options: buildChartOptions(type, {
+      extraScales: { y: { ticks: { precision: 0, stepSize: 1, color: "#9aa3b2" } } }
+    })
   });
 }
 
@@ -658,13 +841,75 @@ export function renderVariableTrendChart(
   seriesMode = "top5"
 ) {
   if (!window.Chart || !canvas) return;
+  canvas.dataset.chartKind = "line";
 
   const scoped = filterEntriesByRange(entries, range);
-  const bucketKey = (iso) => (bucket === "year" ? String(iso || "").slice(0, 4) : String(iso || "").slice(0, 7));
+  const bucketKey = (iso) =>
+    bucket === "year" ? String(iso || "").slice(0, 4) : String(iso || "").slice(0, 7);
 
   const periods = Array.from(
     new Set(scoped.map((e) => bucketKey(e.date)).filter((k) => /^\d{4}(-\d{2})?$/.test(k)))
   ).sort();
+
+  trendChart?.destroy();
+
+  if (groupBy === "orgasmsBoth" || groupBy === "orgasmsSelf" || groupBy === "orgasmsPartner") {
+    const selfTotals = new Map();
+    const partnerTotals = new Map();
+
+    for (const e of scoped) {
+      const key = bucketKey(e.date);
+      if (!periods.includes(key)) continue;
+
+      const s = Number(e?.orgasmsSelf);
+      const p = Number(e?.orgasmsPartner);
+      if (e?.orgasmsSelf !== "" && e?.orgasmsSelf != null && Number.isFinite(s)) {
+        selfTotals.set(key, (selfTotals.get(key) || 0) + s);
+      }
+      if (e?.orgasmsPartner !== "" && e?.orgasmsPartner != null && Number.isFinite(p)) {
+        partnerTotals.set(key, (partnerTotals.get(key) || 0) + p);
+      }
+    }
+
+    const datasets = [];
+    if (groupBy === "orgasmsBoth" || groupBy === "orgasmsSelf") {
+      datasets.push({
+        label: "Self orgasms",
+        data: periods.map((p) => selfTotals.get(p) || 0),
+        borderColor: "#4c7ef3",
+        backgroundColor: "#4c7ef3",
+        tension: 0.25,
+        fill: false
+      });
+    }
+    if (groupBy === "orgasmsBoth" || groupBy === "orgasmsPartner") {
+      datasets.push({
+        label: "Partner orgasms",
+        data: periods.map((p) => partnerTotals.get(p) || 0),
+        borderColor: "#34d399",
+        backgroundColor: "#34d399",
+        tension: 0.25,
+        fill: false
+      });
+    }
+
+    trendChart = new Chart(canvas, {
+      type: "line",
+      data: { labels: periods, datasets },
+      options: {
+        ...buildChartOptions("line", {
+          maxTicksLimit: isMobileViewport() ? 6 : 12,
+          extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+        }),
+        interaction: { mode: "index", intersect: false }
+      }
+    });
+
+    if (captionEl) {
+      captionEl.textContent = `Total orgasms summed per ${bucket} across the active date range.`;
+    }
+    return;
+  }
 
   const totals = new Map();
   const seriesMap = new Map();
@@ -672,7 +917,7 @@ export function renderVariableTrendChart(
   for (const e of scoped) {
     const key = bucketKey(e.date);
     if (!periods.includes(key)) continue;
-    const raw = e[groupBy];
+    const raw = e?.[groupBy];
     const values = Array.isArray(raw) ? raw : (raw ? [raw] : []);
     for (const val of values) {
       if (!val) continue;
@@ -686,29 +931,24 @@ export function renderVariableTrendChart(
   const sortedLabels = [...totals.entries()].sort((a, b) => b[1] - a[1]).map(([label]) => label);
   const chosenLabels = seriesMode === "all" ? sortedLabels : sortedLabels.slice(0, 5);
 
-  const palette = ["#4c7ef3", "#38bdf8", "#f59e0b", "#34d399", "#f472b6", "#a78bfa", "#fb7185", "#2dd4bf"];
-
   const datasets = chosenLabels.map((label, idx) => ({
     label,
     data: periods.map((p) => seriesMap.get(label)?.get(p) || 0),
-    borderColor: palette[idx % palette.length],
-    backgroundColor: palette[idx % palette.length],
+    borderColor: TREND_PALETTE[idx % TREND_PALETTE.length],
+    backgroundColor: TREND_PALETTE[idx % TREND_PALETTE.length],
     tension: 0.25,
     fill: false
   }));
 
-  trendChart?.destroy();
   trendChart = new Chart(canvas, {
     type: "line",
     data: { labels: periods, datasets },
     options: {
-      responsive: true,
-      interaction: { mode: "index", intersect: false },
-      plugins: { legend: { labels: { color: "#e6e9ef" } } },
-      scales: {
-        x: { ticks: { color: "#9aa3b2" }, grid: { color: "rgba(154,163,178,0.12)" } },
-        y: { beginAtZero: true, ticks: { precision: 0, color: "#9aa3b2" }, grid: { color: "rgba(154,163,178,0.12)" } }
-      }
+      ...buildChartOptions("line", {
+        maxTicksLimit: isMobileViewport() ? 6 : 12,
+        extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+      }),
+      interaction: { mode: "index", intersect: false }
     }
   });
 
@@ -756,7 +996,9 @@ export function renderCalendar(container, entries, { year, month, selectedDate, 
       inMonth ? "" : "is-muted",
       count > 0 ? "has-activity" : "",
       selectedDate === iso ? "is-selected" : ""
-    ].filter(Boolean).join(" ");
+    ]
+      .filter(Boolean)
+      .join(" ");
     btn.setAttribute("aria-label", `${iso}: ${count} entries`);
     btn.innerHTML = `<span>${cellDate.getDate()}</span>${count > 0 ? `<span class="calendar-dot"></span>` : ""}`;
     btn.addEventListener("click", () => onSelectDate?.(iso));
@@ -772,6 +1014,7 @@ export function renderEnjoymentDistributionChart(
   now = new Date()
 ) {
   if (!window.Chart || !canvas) return;
+  canvas.dataset.chartKind = "bar";
 
   const scoped = filterEntriesByRange(entries, range, now);
   const selfDist = ratingDistribution(scoped, "enjoymentSelf");
@@ -784,6 +1027,7 @@ export function renderEnjoymentDistributionChart(
   enjoymentDistChart?.destroy();
   enjoymentDistChart = new Chart(canvas, {
     type: "bar",
+    plugins: [barValueLabelsPlugin],
     data: {
       labels,
       datasets: [
@@ -803,18 +1047,9 @@ export function renderEnjoymentDistributionChart(
         }
       ]
     },
-    options: {
-      responsive: true,
-      plugins: { legend: { labels: { color: "#e6e9ef" } } },
-      scales: {
-        x: { ticks: { color: "#9aa3b2" }, grid: { color: "#2e3340" } },
-        y: {
-          beginAtZero: true,
-          ticks: { precision: 0, color: "#9aa3b2" },
-          grid: { color: "#2e3340" }
-        }
-      }
-    }
+    options: buildChartOptions("bar", {
+      extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+    })
   });
 
   if (captionEl) {

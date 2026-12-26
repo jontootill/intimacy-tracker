@@ -81,9 +81,12 @@ function escapeHtml(value) {
 }
 
 function getPeriodOptions() {
-  return Array.isArray(CONFIG.chartPeriods) && CONFIG.chartPeriods.length > 0
+  const base = Array.isArray(CONFIG.chartPeriods) && CONFIG.chartPeriods.length > 0
     ? CONFIG.chartPeriods
     : DEFAULT_PERIODS;
+  return base.some((p) => p.id === "custom")
+    ? base
+    : [...base, { id: "custom", label: "Custom dates" }];
 }
 
 function populatePeriodSelects() {
@@ -545,6 +548,17 @@ function getSelectedSummaryRange() {
   };
 }
 
+function getPeriodRange(periodSel, rangeBarSel, startSel, endSel, fallback = "all") {
+  const period = $(periodSel)?.value || fallback;
+  const bar = $(rangeBarSel);
+  if (bar) bar.hidden = period !== "custom";
+  return {
+    period,
+    startDate: $(startSel)?.value || "",
+    endDate: $(endSel)?.value || ""
+  };
+}
+
 function refreshDashboard() {
   const last = getLastExportDate();
   if ($("#backupStatus")) {
@@ -553,35 +567,63 @@ function refreshDashboard() {
 
   if (activeTab !== "charts") return;
 
+  const currentNow = new Date();
   const summaryRange = getSelectedSummaryRange();
-  const heatmapPeriod = $("#heatmapPeriod")?.value || "28d";
-  const explorerPeriod = $("#explorerPeriod")?.value || "28d";
-  const domPeriod = $("#dayOfMonthPeriod")?.value || "all";
-  const moyPeriod = $("#monthOfYearPeriod")?.value || "all";
+  const heatmapRange = getPeriodRange(
+    "#heatmapPeriod",
+    "#heatmapCustomRange",
+    "#heatmapStartDate",
+    "#heatmapEndDate",
+    "28d"
+  );
+  const explorerRange = getPeriodRange(
+    "#explorerPeriod",
+    "#explorerCustomRange",
+    "#explorerStartDate",
+    "#explorerEndDate",
+    "28d"
+  );
+  const domRange = getPeriodRange(
+    "#dayOfMonthPeriod",
+    "#domCustomRange",
+    "#domStartDate",
+    "#domEndDate",
+    "all"
+  );
+  const moyRange = getPeriodRange(
+    "#monthOfYearPeriod",
+    "#moyCustomRange",
+    "#moyStartDate",
+    "#moyEndDate",
+    "all"
+  );
 
-  renderSummaryStats($("#summaryStats"), entries, summaryRange, new Date(), $("#periodReviewNote"));
+  renderSummaryStats($("#summaryStats"), entries, summaryRange, currentNow, $("#periodReviewNote"));
   renderCalendarSection();
-  renderHeatmap($("#heatmapGrid"), entries, heatmapPeriod);
+  renderHeatmap($("#heatmapGrid"), entries, heatmapRange, currentNow);
   renderDayOfMonthChart(
     $("#dayOfMonthCanvas"),
     entries,
-    { period: domPeriod },
+    domRange,
     $("#dayOfMonthMetric")?.value || "rate",
-    $("#dayOfMonthCaption")
+    $("#dayOfMonthCaption"),
+    currentNow
   );
   renderMonthOfYearChart(
     $("#monthOfYearCanvas"),
     entries,
-    { period: moyPeriod },
-    $("#monthOfYearCaption")
+    moyRange,
+    $("#monthOfYearCaption"),
+    currentNow
   );
   renderVariableChart(
     $("#explorerCanvas"),
     entries,
     $("#groupBySelect")?.value || "sessionType",
     $("#chartTypeSelect")?.value || "pie",
-    explorerPeriod,
-    $("#explorerCaption")
+    explorerRange,
+    $("#explorerCaption"),
+    currentNow
   );
   renderVariableTrendChart(
     $("#trendCanvas"),
@@ -675,6 +717,19 @@ $("#clearRangeBtn")?.addEventListener("click", () => {
   if ($("#rangeStartDate")) $("#rangeStartDate").value = "";
   if ($("#rangeEndDate")) $("#rangeEndDate").value = "";
   refreshDashboard();
+});
+
+[
+  "#heatmapStartDate",
+  "#heatmapEndDate",
+  "#explorerStartDate",
+  "#explorerEndDate",
+  "#domStartDate",
+  "#domEndDate",
+  "#moyStartDate",
+  "#moyEndDate"
+].forEach((sel) => {
+  $(sel)?.addEventListener("change", refreshDashboard);
 });
 
 $("#dayOfMonthMetric")?.addEventListener("change", refreshDashboard);
