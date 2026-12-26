@@ -24,7 +24,7 @@ export const CONFIG = {
   locationOptions: ["Bed", "Sofa", "Travelling", "Shower", "Other"],
 
   positionsByType: {
-    partnered: ["Missionary", "Doggy", "Cowgirl", "69", "Sideways", "Edge of Bed", "Reverse Cowgirl", "Spooning", "Legs Up High", "Carezza", "Legs Wide", "Anal"],
+    partnered: ["Missionary", "Doggy", "Cowgirl", "69", "Sideways", "Edge of Bed", "OM", "Reverse Cowgirl", "Spooning", "Legs Up High", "Carezza", "Legs Wide", "Anal"],
     solo_self: ["Lying", "Shower", "OM", "Edging"],
     solo_partner: ["Lying", "Shower", "OM", "Edging", "Doggy"]
   },
