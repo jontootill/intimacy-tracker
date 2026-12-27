@@ -63,12 +63,27 @@ const barValueLabelsPlugin = {
 
 function normalizeRange(rangeOrPeriod, fallbackPeriod = "all") {
   if (typeof rangeOrPeriod === "string") {
-    return { period: rangeOrPeriod || fallbackPeriod, startDate: "", endDate: "" };
+    return {
+      period: rangeOrPeriod || fallbackPeriod,
+      startDate: "",
+      endDate: "",
+      years: []
+    };
   }
+
+  const years = Array.isArray(rangeOrPeriod?.years)
+    ? [...new Set(
+        rangeOrPeriod.years
+          .map((y) => String(y).trim())
+          .filter((y) => /^\d{4}$/.test(y))
+      )].sort()
+    : [];
+
   return {
     period: rangeOrPeriod?.period || fallbackPeriod,
     startDate: rangeOrPeriod?.startDate || "",
-    endDate: rangeOrPeriod?.endDate || ""
+    endDate: rangeOrPeriod?.endDate || "",
+    years
   };
 }
 
@@ -96,6 +111,28 @@ function parseEntryDate(isoDate) {
   const match = String(isoDate || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return new Date(NaN);
   return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+}
+
+function forEachDayInRange(range, scopedEntries, now, callback) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (range.period === "years" && range.years.length > 0) {
+    for (const yrStr of range.years) {
+      const yr = Number(yrStr);
+      const yrStart = new Date(yr, 0, 1);
+      let yrEnd = new Date(yr, 11, 31);
+      if (yrEnd > today) yrEnd = today;
+      for (let cursor = new Date(yrStart); cursor <= yrEnd; cursor.setDate(cursor.getDate() + 1)) {
+        callback(cursor);
+      }
+    }
+    return;
+  }
+
+  const { start, end } = resolveWindowBounds(scopedEntries, range, now);
+  for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+    callback(cursor);
+  }
 }
 
 export function filterEntriesByPeriod(entries, period = "28d", now = new Date()) {
@@ -136,11 +173,20 @@ export function filterEntriesByPeriod(entries, period = "28d", now = new Date())
 
 export function filterEntriesByRange(
   entries,
-  rangeOrPeriod = { period: "all", startDate: "", endDate: "" },
+  rangeOrPeriod = { period: "all", startDate: "", endDate: "", years: [] },
   now = new Date()
 ) {
   const base = Array.isArray(entries) ? entries : [];
   const range = normalizeRange(rangeOrPeriod, "all");
+
+  if (range.period === "years") {
+    if (!range.years.length) return base;
+    const yearSet = new Set(range.years);
+    return base.filter((e) => {
+      const iso = String(e?.date || "").trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(iso) && yearSet.has(iso.slice(0, 4));
+    });
+  }
 
   if (range.period === "custom") {
     let start = range.startDate;
@@ -216,7 +262,13 @@ function resolveWindowBounds(scopedEntries, rangeOrPeriod, now = new Date()) {
   let start = null;
   let end = today;
 
-  if (range.period === "custom") {
+  if (range.period === "years" && range.years.length > 0) {
+    const firstYear = Number(range.years[0]);
+    const lastYear = Number(range.years[range.years.length - 1]);
+    start = new Date(firstYear, 0, 1);
+    end = new Date(lastYear, 11, 31);
+    if (end > today) end = today;
+  } else if (range.period === "custom") {
     if (range.startDate) start = parseEntryDate(range.startDate);
     if (range.endDate) end = parseEntryDate(range.endDate);
   } else if (range.period && range.period !== "all") {
@@ -404,9 +456,13 @@ export function renderSummaryStats(
   if (reviewEl) {
     const topPos = topValueForField(scoped, "positions");
     const topEnergy = topValueForField(scoped, "energy");
+    const scopeLabel =
+      range.period === "years" && range.years.length > 0
+        ? ` [${range.years.join(", ")}]`
+        : "";
     reviewEl.textContent = scoped.length
-      ? `In review (${scoped.length} entries): most common position ${topPos} · vibe ${topEnergy}.`
-      : "No entries in this date window.";
+      ? `In review${scopeLabel} (${scoped.length} entries): most common position ${topPos} · vibe ${topEnergy}.`
+      : `No entries in this date window${scopeLabel}.`;
   }
 }
 
@@ -423,7 +479,6 @@ export function renderDayOfMonthChart(
 
   const range = normalizeRange(rangeOrPeriod, "all");
   const scoped = filterEntriesByRange(entries, range, now);
-  const { start, end } = resolveWindowBounds(scoped, range, now);
 
   const rawCounts = Array(31).fill(0);
   const occurrences = Array(31).fill(0);
@@ -435,9 +490,9 @@ export function renderDayOfMonthChart(
     }
   }
 
-  for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+  forEachDayInRange(range, scoped, now, (cursor) => {
     occurrences[cursor.getDate() - 1] += 1;
-  }
+  });
 
   const labels = Array.from({ length: 31 }, (_, i) => String(i + 1));
   const rates = rawCounts.map((c, i) => (occurrences[i] > 0 ? c / occurrences[i] : 0));
@@ -504,7 +559,6 @@ export function renderMonthOfYearChart(
 
   const range = normalizeRange(rangeOrPeriod, "all");
   const scoped = filterEntriesByRange(entries, range, now);
-  const { start, end } = resolveWindowBounds(scoped, range, now);
 
   const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const rawCounts = Array(12).fill(0);
@@ -517,9 +571,9 @@ export function renderMonthOfYearChart(
     }
   }
 
-  for (let cursor = new Date(start); cursor <= end; cursor.setDate(cursor.getDate() + 1)) {
+  forEachDayInRange(range, scoped, now, (cursor) => {
     calendarDays[cursor.getMonth()] += 1;
-  }
+  });
 
   const dailyRates = rawCounts.map((c, m) => (calendarDays[m] > 0 ? c / calendarDays[m] : 0));
   const meanRate = dailyRates.reduce((a, b) => a + b, 0) / 12;
@@ -675,7 +729,6 @@ export function renderHeatmap(
     container.appendChild(row);
   });
 }
-
 
 export function renderVariableChart(
   canvas,
@@ -1032,13 +1085,15 @@ export function resetTrendChartVisibility() {
   trendChart.update();
 }
 
+
 export function renderCalendar(container, entries, { year, month, selectedDate, onSelectDate }) {
   if (!container) return;
 
   const countsByDate = new Map();
   for (const e of entries || []) {
-    if (!e.date) continue;
-    countsByDate.set(e.date, (countsByDate.get(e.date) || 0) + 1);
+    const iso = String(e?.date || "").trim();
+    if (!iso) continue;
+    countsByDate.set(iso, (countsByDate.get(iso) || 0) + 1);
   }
 
   const dows = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -1081,7 +1136,7 @@ export function renderEnjoymentDistributionChart(
   if (!window.Chart || !canvas) return;
   canvas.dataset.chartKind = "bar";
 
-  const scoped = filterEntriesByRange(entries, range, now);
+  const scoped = filterEntriesByRange(Array.isArray(entries) ? entries : [], range, now);
   const selfDist = ratingDistribution(scoped, "enjoymentSelf");
   const partnerDist = ratingDistribution(scoped, "enjoymentPartner");
 
@@ -1113,7 +1168,7 @@ export function renderEnjoymentDistributionChart(
       ]
     },
     options: buildChartOptions("bar", {
-      extraScales: { y: { ticks: { precision: 0, color: "#9aa3b2" } } }
+      extraScales: { y: { ticks: { precision: 0, stepSize: 1, color: "#9aa3b2" } } }
     })
   });
 
@@ -1123,3 +1178,4 @@ export function renderEnjoymentDistributionChart(
     captionEl.textContent = `Rated entries in window — Self: ${selfTotal}, Partner: ${partnerTotal}.`;
   }
 }
+

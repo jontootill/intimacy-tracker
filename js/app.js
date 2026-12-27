@@ -53,6 +53,14 @@ let calYear = now.getFullYear();
 let calMonth = now.getMonth();
 let selectedCalendarDate = null;
 
+const selectedYearsByScope = {
+  summary: [],
+  heatmap: [],
+  explorer: [],
+  dom: [],
+  moy: []
+};
+
 const state = {
   sessionType: "partnered",
   timeBucket: CONFIG.timeBuckets[3],
@@ -84,9 +92,17 @@ function getPeriodOptions() {
   const base = Array.isArray(CONFIG.chartPeriods) && CONFIG.chartPeriods.length > 0
     ? CONFIG.chartPeriods
     : DEFAULT_PERIODS;
-  return base.some((p) => p.id === "custom")
-    ? base
-    : [...base, { id: "custom", label: "Custom dates" }];
+  const extras = [
+    { id: "years", label: "Calendar years" },
+    { id: "custom", label: "Custom dates" }
+  ];
+  const merged = [...base];
+  for (const extra of extras) {
+    if (!merged.some((p) => p.id === extra.id)) {
+      merged.push(extra);
+    }
+  }
+  return merged;
 }
 
 function populatePeriodSelects() {
@@ -114,6 +130,51 @@ function populatePeriodSelects() {
     }
     select.removeEventListener("change", refreshDashboard);
     select.addEventListener("change", refreshDashboard);
+  }
+}
+
+function getAvailableYears(allEntries, nowDate = new Date()) {
+  const years = new Set([String(nowDate.getFullYear())]);
+  for (const e of allEntries || []) {
+    const match = String(e?.date || "").match(/^(\d{4})-\d{2}-\d{2}$/);
+    if (match) years.add(match[1]);
+  }
+  return [...years].sort((a, b) => b.localeCompare(a));
+}
+
+function renderYearPills(container, scopeKey, allEntries, onChange) {
+  if (!container) return;
+  const available = getAvailableYears(allEntries);
+  const chosen = selectedYearsByScope[scopeKey] || [];
+
+  container.innerHTML = "";
+  for (const yr of available) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip year-pill";
+    const active = chosen.includes(yr);
+    btn.setAttribute("aria-pressed", String(active));
+    btn.textContent = `'${yr.slice(2)}`;
+    btn.title = yr;
+    btn.addEventListener("click", () => {
+      selectedYearsByScope[scopeKey] = active
+        ? chosen.filter((y) => y !== yr)
+        : [...chosen, yr].sort();
+      onChange?.();
+    });
+    container.appendChild(btn);
+  }
+
+  if (chosen.length > 0) {
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "chip year-pill-clear";
+    clearBtn.textContent = "Clear";
+    clearBtn.addEventListener("click", () => {
+      selectedYearsByScope[scopeKey] = [];
+      onChange?.();
+    });
+    container.appendChild(clearBtn);
   }
 }
 
@@ -536,27 +597,40 @@ function renderCalendarSection() {
   });
 }
 
-function getSelectedSummaryRange() {
-  const period = $("#summaryPeriod")?.value || "all";
-  const customBar = $("#customRangeBar");
+function getPeriodRange(scopeKey, periodSel, yearsBarSel, rangeBarSel, startSel, endSel, fallback = "all") {
+  const period = $(periodSel)?.value || fallback;
+  const yearsBar = $(yearsBarSel);
+  const customBar = $(rangeBarSel);
+
+  if (yearsBar) yearsBar.hidden = period !== "years";
   if (customBar) customBar.hidden = period !== "custom";
 
-  return {
-    period,
-    startDate: $("#rangeStartDate")?.value || "",
-    endDate: $("#rangeEndDate")?.value || ""
-  };
-}
+  if (period === "years") {
+    renderYearPills(yearsBar, scopeKey, entries, refreshDashboard);
+  }
 
-function getPeriodRange(periodSel, rangeBarSel, startSel, endSel, fallback = "all") {
-  const period = $(periodSel)?.value || fallback;
-  const bar = $(rangeBarSel);
-  if (bar) bar.hidden = period !== "custom";
   return {
     period,
     startDate: $(startSel)?.value || "",
-    endDate: $(endSel)?.value || ""
+    endDate: $(endSel)?.value || "",
+    years: selectedYearsByScope[scopeKey] || []
   };
+}
+
+function resolveChartRange(scopeKey, periodSel, yearsBarSel, rangeBarSel, startSel, endSel, fallback, summaryRange, synced) {
+  const periodSelect = $(periodSel);
+  const yearsBar = $(yearsBarSel);
+  const customBar = $(rangeBarSel);
+
+  if (synced) {
+    if (periodSelect) periodSelect.disabled = true;
+    if (yearsBar) yearsBar.hidden = true;
+    if (customBar) customBar.hidden = true;
+    return summaryRange;
+  }
+
+  if (periodSelect) periodSelect.disabled = false;
+  return getPeriodRange(scopeKey, periodSel, yearsBarSel, rangeBarSel, startSel, endSel, fallback);
 }
 
 function refreshDashboard() {
@@ -568,34 +642,60 @@ function refreshDashboard() {
   if (activeTab !== "charts") return;
 
   const currentNow = new Date();
-  const summaryRange = getSelectedSummaryRange();
-  const heatmapRange = getPeriodRange(
+  const synced = $("#syncAllChartsToggle")?.checked ?? true;
+
+  const summaryRange = getPeriodRange(
+    "summary",
+    "#summaryPeriod",
+    "#summaryYearsBar",
+    "#customRangeBar",
+    "#rangeStartDate",
+    "#rangeEndDate",
+    "all"
+  );
+  const heatmapRange = resolveChartRange(
+    "heatmap",
     "#heatmapPeriod",
+    "#heatmapYearsBar",
     "#heatmapCustomRange",
     "#heatmapStartDate",
     "#heatmapEndDate",
-    "28d"
+    "28d",
+    summaryRange,
+    synced
   );
-  const explorerRange = getPeriodRange(
+  const explorerRange = resolveChartRange(
+    "explorer",
     "#explorerPeriod",
+    "#explorerYearsBar",
     "#explorerCustomRange",
     "#explorerStartDate",
     "#explorerEndDate",
-    "28d"
+    "28d",
+    summaryRange,
+    synced
   );
-  const domRange = getPeriodRange(
+  const domRange = resolveChartRange(
+    "dom",
     "#dayOfMonthPeriod",
+    "#domYearsBar",
     "#domCustomRange",
     "#domStartDate",
     "#domEndDate",
-    "all"
+    "all",
+    summaryRange,
+    synced
   );
-  const moyRange = getPeriodRange(
+  const moyRange = resolveChartRange(
+    "moy",
     "#monthOfYearPeriod",
+    "#moyYearsBar",
     "#moyCustomRange",
     "#moyStartDate",
     "#moyEndDate",
-    "all"
+    "all",
+    summaryRange,
+    synced
   );
 
   const heatmapScaleMode = $("#heatmapScaleMode")?.value || "global";
@@ -712,6 +812,7 @@ $("#exportJsonBtn")?.addEventListener("click", () => {
   refreshDashboard();
 });
 
+$("#syncAllChartsToggle")?.addEventListener("change", refreshDashboard);
 $("#summaryPeriod")?.addEventListener("change", refreshDashboard);
 $("#rangeStartDate")?.addEventListener("change", refreshDashboard);
 $("#rangeEndDate")?.addEventListener("change", refreshDashboard);

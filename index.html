@@ -65,15 +65,23 @@
       <div class="card">
         <div class="card-head">
           <h2>Summary</h2>
-          <select id="summaryPeriod" class="period-select" aria-label="Summary cadence period">
-            <option value="1m">1 month</option>
-            <option value="3m">3 months</option>
-            <option value="1y">1 year</option>
-            <option value="3y">3 years</option>
-            <option value="all" selected>All time</option>
-            <option value="custom">Custom dates</option>
-          </select>
+          <div class="actions">
+            <label class="checkbox-inline">
+              <input type="checkbox" id="syncAllChartsToggle" checked />
+              Sync all charts
+            </label>
+            <select id="summaryPeriod" class="period-select" aria-label="Summary cadence period">
+              <option value="1m">1 month</option>
+              <option value="3m">3 months</option>
+              <option value="1y">1 year</option>
+              <option value="3y">3 years</option>
+              <option value="all" selected>All time</option>
+              <option value="years">Calendar years</option>
+              <option value="custom">Custom dates</option>
+            </select>
+          </div>
         </div>
+        <div id="summaryYearsBar" class="year-pills-bar" hidden></div>
         <div id="customRangeBar" class="custom-range-bar" hidden>
           <label>From <input type="date" id="rangeStartDate" /></label>
           <label>To <input type="date" id="rangeEndDate" /></label>
@@ -99,17 +107,19 @@
       <div class="card">
         <div class="card-head">
           <h2>Day × Time Heatmap</h2>
-          <select id="heatmapPeriod" class="period-select" aria-label="Heatmap period"></select>
+          <div class="explorer-controls">
+            <select id="heatmapPeriod" class="period-select" aria-label="Heatmap period"></select>
+            <select id="heatmapScaleMode" class="period-select" aria-label="Heatmap colour scale">
+              <option value="global" selected>Global scale</option>
+              <option value="row">Within each row</option>
+            </select>
+          </div>
         </div>
+        <div id="heatmapYearsBar" class="year-pills-bar" hidden></div>
         <div id="heatmapCustomRange" class="custom-range-bar" hidden>
           <label>From <input type="date" id="heatmapStartDate" /></label>
           <label>To <input type="date" id="heatmapEndDate" /></label>
         </div>
-        <select id="heatmapScaleMode" class="period-select" aria-label="Heatmap colour scale">
-          <option value="global" selected>Global scale</option>
-          <option value="row">Within each row</option>
-        </select>
-
         <div id="heatmapGrid" class="heatmap"></div>
       </div>
 
@@ -140,6 +150,7 @@
             </select>
           </div>
         </div>
+        <div id="explorerYearsBar" class="year-pills-bar" hidden></div>
         <div id="explorerCustomRange" class="custom-range-bar" hidden>
           <label>From <input type="date" id="explorerStartDate" /></label>
           <label>To <input type="date" id="explorerEndDate" /></label>
@@ -159,6 +170,7 @@
             </select>
           </div>
         </div>
+        <div id="domYearsBar" class="year-pills-bar" hidden></div>
         <div id="domCustomRange" class="custom-range-bar" hidden>
           <label>From <input type="date" id="domStartDate" /></label>
           <label>To <input type="date" id="domEndDate" /></label>
@@ -172,6 +184,7 @@
           <h2>Month of Year Seasonality</h2>
           <select id="monthOfYearPeriod" class="period-select" aria-label="Month of year period"></select>
         </div>
+        <div id="moyYearsBar" class="year-pills-bar" hidden></div>
         <div id="moyCustomRange" class="custom-range-bar" hidden>
           <label>From <input type="date" id="moyStartDate" /></label>
           <label>To <input type="date" id="moyEndDate" /></label>

@@ -207,6 +207,11 @@ select {
   color-scheme: dark;
 }
 
+select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 input:focus,
 textarea:focus,
 select:focus {
@@ -312,7 +317,30 @@ input[type="checkbox"] {
   accent-color: var(--accent);
 }
 
-/* Summary & custom date range */
+/* Summary, calendar-year pills & custom date range */
+.year-pills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #14171f;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.year-pill {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+}
+
+.year-pill-clear {
+  background: transparent;
+  color: var(--text-muted);
+  border-style: dashed;
+}
+
 .custom-range-bar {
   display: flex;
   flex-wrap: wrap;

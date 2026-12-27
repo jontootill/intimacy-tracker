@@ -34,11 +34,11 @@ export const CONFIG = {
 
   energyOptions: [
     "Connected",
-    "Passionate",
     "Erotic",
     "Playful",
     "Intense",
     "Long",
+    "Short",
     "Tired",
     "Sleepy",
     "BDSM",
