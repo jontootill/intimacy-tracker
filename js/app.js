@@ -598,9 +598,11 @@ function refreshDashboard() {
     "all"
   );
 
+  const heatmapScaleMode = $("#heatmapScaleMode")?.value || "global";
+
   renderSummaryStats($("#summaryStats"), entries, summaryRange, currentNow, $("#periodReviewNote"));
   renderCalendarSection();
-  renderHeatmap($("#heatmapGrid"), entries, heatmapRange, currentNow);
+  renderHeatmap($("#heatmapGrid"), entries, heatmapRange, currentNow, heatmapScaleMode);
   renderDayOfMonthChart(
     $("#dayOfMonthCanvas"),
     entries,
@@ -733,6 +735,7 @@ $("#clearRangeBtn")?.addEventListener("click", () => {
 });
 
 $("#dayOfMonthMetric")?.addEventListener("change", refreshDashboard);
+$("#heatmapScaleMode")?.addEventListener("change", refreshDashboard);
 $("#trendGroupBySelect")?.addEventListener("change", refreshDashboard);
 $("#trendBucketSelect")?.addEventListener("change", refreshDashboard);
 $("#trendSeriesMode")?.addEventListener("change", refreshDashboard);

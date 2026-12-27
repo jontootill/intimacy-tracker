@@ -105,6 +105,11 @@
           <label>From <input type="date" id="heatmapStartDate" /></label>
           <label>To <input type="date" id="heatmapEndDate" /></label>
         </div>
+        <select id="heatmapScaleMode" class="period-select" aria-label="Heatmap colour scale">
+          <option value="global" selected>Global scale</option>
+          <option value="row">Within each row</option>
+        </select>
+
         <div id="heatmapGrid" class="heatmap"></div>
       </div>
 

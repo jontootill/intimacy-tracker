@@ -2,7 +2,7 @@ export const CONFIG = {
   schemaVersion: 1,
   storageKey: "intimacy_tracker_entries_v1",
   metaKey: "intimacy_tracker_meta_v1",
-  maxEnergySelections: 2,
+  maxEnergySelections: 3,
 
   sessionTypes: [
     { id: "partnered", label: "Together" },

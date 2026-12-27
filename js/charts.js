@@ -570,7 +570,65 @@ export function renderMonthOfYearChart(
   }
 }
 
-export function renderHeatmap(container, entries, rangeOrPeriod = "28d", now = new Date()) {
+const ROW_RAMPS = [
+  // Even rows: slate -> steel blue -> accent blue
+  {
+    low: [28, 36, 54],
+    mid: [45, 72, 122],
+    high: [76, 126, 243],
+    empty: "#141821",
+    emptyFg: "#6e7787",
+    labelColor: "#9fb7e8"
+  },
+  // Odd rows: plum-slate -> dusty rose -> muted pink
+  {
+    low: [42, 30, 44],
+    mid: [110, 62, 92],
+    high: [212, 108, 152],
+    empty: "#18141c",
+    emptyFg: "#786b7a",
+    labelColor: "#e2a9c2"
+  }
+];
+
+function lerpRgb(a, b, t) {
+  return [
+    Math.round(a[0] + (b[0] - a[0]) * t),
+    Math.round(a[1] + (b[1] - a[1]) * t),
+    Math.round(a[2] + (b[2] - a[2]) * t)
+  ];
+}
+
+function heatmapColor(val, max, isZero, rowIndex = 0, scaleMode = "global") {
+  const ramp = scaleMode === "row"
+    ? ROW_RAMPS[rowIndex % ROW_RAMPS.length]
+    : ROW_RAMPS[0];
+
+  if (isZero || max <= 0) {
+    return { bg: ramp.empty, fg: ramp.emptyFg };
+  }
+
+  const t = Math.min(1, Math.pow(val / max, 0.7));
+  const rgb = t < 0.5
+    ? lerpRgb(ramp.low, ramp.mid, t * 2)
+    : lerpRgb(ramp.mid, ramp.high, (t - 0.5) * 2);
+
+  const luminance = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+  const fg = luminance > 155 ? "#14161c" : "#f4f6fb";
+
+  return {
+    bg: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`,
+    fg
+  };
+}
+
+export function renderHeatmap(
+  container,
+  entries,
+  rangeOrPeriod = "28d",
+  now = new Date(),
+  scaleMode = "global" // "global" | "row"
+) {
   if (!container) return;
 
   const scoped = filterEntriesByRange(entries, rangeOrPeriod, now);
@@ -579,7 +637,7 @@ export function renderHeatmap(container, entries, rangeOrPeriod = "28d", now = n
   const counts = Array.from({ length: slots.length }, () => Array(days.length).fill(0));
 
   for (const e of scoped) {
-    const normalizedSlot = String(e.timeBucket || "").trim().toLowerCase();
+    const normalizedSlot = String(e.timeBucket || "").trim().toLowerCase().replaceAll("_", " ");
     const r = slots.findIndex((s) => s.toLowerCase() === normalizedSlot);
     const d = parseEntryDate(e.date);
     if (r === -1 || Number.isNaN(d.getTime())) continue;
@@ -587,7 +645,7 @@ export function renderHeatmap(container, entries, rangeOrPeriod = "28d", now = n
     counts[r][c] += 1;
   }
 
-  const max = Math.max(1, ...counts.flat());
+  const globalMax = Math.max(1, ...counts.flat());
   container.innerHTML = "";
 
   const header = document.createElement("div");
@@ -598,19 +656,26 @@ export function renderHeatmap(container, entries, rangeOrPeriod = "28d", now = n
   container.appendChild(header);
 
   slots.forEach((slot, r) => {
+    const rowMax = scaleMode === "row" ? Math.max(1, ...counts[r]) : globalMax;
+    const labelColor = scaleMode === "row" ? ROW_RAMPS[r % ROW_RAMPS.length].labelColor : "#9aa3b2";
     const row = document.createElement("div");
     row.className = "heatmap-row";
     row.innerHTML =
-      `<span class="heatmap-label">${slot}</span>` +
+      `<span class="heatmap-label" style="color:${labelColor}">${slot}</span>` +
       counts[r]
         .map((val, c) => {
-          const alpha = val === 0 ? 0.06 : 0.18 + (val / max) * 0.72;
-          return `<div class="heatmap-cell" title="${days[c]} ${slot}: ${val}" style="background: rgba(76, 126, 243, ${alpha.toFixed(2)})">${val || ""}</div>`;
+          const { bg, fg } = heatmapColor(val, rowMax, val === 0, r, scaleMode);
+          const title =
+            scaleMode === "row"
+              ? `${days[c]} ${slot}: ${val} (row max ${rowMax})`
+              : `${days[c]} ${slot}: ${val}`;
+          return `<div class="heatmap-cell" title="${title}" style="background:${bg};color:${fg};border-color:rgba(255,255,255,0.08)">${val || ""}</div>`;
         })
         .join("");
     container.appendChild(row);
   });
 }
+
 
 export function renderVariableChart(
   canvas,
